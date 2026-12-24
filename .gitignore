@@ -1,0 +1,47 @@
+# Dependencies
+node_modules/
+
+# Expo
+.expo/
+dist/
+web-build/
+expo-env.d.ts
+
+# Android build artifacts (keep android/ native engine source!)
+/ios
+android/.gradle/
+android/.kotlin/
+android/build/
+android/app/build/
+android/app/.cxx/
+android/local.properties
+*.apk
+*.aab
+*.hprof
+*.iml
+
+# Model weights (contributors download separately from xkeyc/ImmersiveVR)
+*.onnx
+android/app/src/main/assets/models/*.onnx
+
+# Signing keys & secrets
+*.orig.*
+*.jks
+*.p8
+*.p12
+*.key
+*.pem
+*.mobileprovision
+.env*.local
+
+# Metro & logs
+.metro-health-check*
+npm-debug.*
+yarn-debug.*
+yarn-error.*
+*.tsbuildinfo
+
+# OS & editor
+.DS_Store
+.idea/
+.claude/

@@ -1,0 +1,17 @@
+{
+  "expo": {
+    "name": "空间壁纸 3D",
+    "slug": "spatial-depth-3d",
+    "version": "1.0.0",
+    "orientation": "default",
+    "userInterfaceStyle": "dark",
+    "backgroundColor": "#142620",
+    "android": {
+      "package": "com.nk.spatialdepth",
+      "adaptiveIcon": {
+        "backgroundColor": "#0a1713"
+      },
+      "edgeToEdgeEnabled": true
+    }
+  }
+}

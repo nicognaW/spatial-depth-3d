@@ -43,6 +43,13 @@ public final class SpatialWallpaperService extends WallpaperService {
         private final BroadcastReceiver reloadRx = new BroadcastReceiver() {
             @Override
             public void onReceive(Context context, Intent intent) {
+                if (intent != null && intent.hasExtra("debug_eye_x")) {
+                    float ex = intent.getFloatExtra("debug_eye_x", 0f);
+                    float ey = intent.getFloatExtra("debug_eye_y", 0f);
+                    if (renderer != null) renderer.setManualEye(true, ex, ey);
+                    return;
+                }
+                if (renderer != null) renderer.setManualEye(false, 0f, 0f);
                 reloadConfig();
             }
         };
@@ -67,6 +74,14 @@ public final class SpatialWallpaperService extends WallpaperService {
             super.onCreate(surfaceHolder);
             setTouchEventsEnabled(false);
             tracker = new ImuParallaxTracker(SpatialWallpaperService.this);
+            if (Build.VERSION.SDK_INT >= 29) {
+                try {
+                    Context dc = getDisplayContext();
+                    if (dc != null && Build.VERSION.SDK_INT >= 30) {
+                        tracker.setDisplay(dc.getDisplay());
+                    }
+                } catch (Throwable ignored) {}
+            }
             renderer = new SpatialRenderer();
 
             glThread = new HandlerThread("SpatialWallpaperGL");
@@ -137,7 +152,15 @@ public final class SpatialWallpaperService extends WallpaperService {
 
         @Override
         public void onOffsetsChanged(float xOffset, float yOffset, float xStep, float yStep, int xPx, int yPx) {
-            if (tracker != null) tracker.setHomeScrollOffset(xOffset);
+            if (tracker != null) {
+                // Only apply horizontal scroll parallax on multi-page home launchers;
+                // lock screen / Flex Window reports xOffset=0 with xStep=0 or 1, which shouldn't bias center!
+                if (xStep > 0.001f && xStep < 0.99f) {
+                    tracker.setHomeScrollOffset(xOffset);
+                } else {
+                    tracker.setHomeScrollOffset(0.5f);
+                }
+            }
         }
 
         @Override
@@ -169,6 +192,17 @@ public final class SpatialWallpaperService extends WallpaperService {
             int[] ver = new int[2];
             EGL14.eglInitialize(eglDisplay, ver, 0, ver, 1);
 
+            int[] msaaAttribs = {
+                EGL14.EGL_RED_SIZE, 8,
+                EGL14.EGL_GREEN_SIZE, 8,
+                EGL14.EGL_BLUE_SIZE, 8,
+                EGL14.EGL_ALPHA_SIZE, 8,
+                EGL14.EGL_DEPTH_SIZE, 16,
+                EGL14.EGL_SAMPLE_BUFFERS, 1,
+                EGL14.EGL_SAMPLES, 4,
+                EGL14.EGL_RENDERABLE_TYPE, 0x00000040,
+                EGL14.EGL_NONE
+            };
             int[] cfgAttribs = {
                 EGL14.EGL_RED_SIZE, 8,
                 EGL14.EGL_GREEN_SIZE, 8,
@@ -180,7 +214,10 @@ public final class SpatialWallpaperService extends WallpaperService {
             };
             EGLConfig[] configs = new EGLConfig[1];
             int[] num = new int[1];
-            EGL14.eglChooseConfig(eglDisplay, cfgAttribs, 0, configs, 0, 1, num, 0);
+            EGL14.eglChooseConfig(eglDisplay, msaaAttribs, 0, configs, 0, 1, num, 0);
+            if (num[0] <= 0 || configs[0] == null) {
+                EGL14.eglChooseConfig(eglDisplay, cfgAttribs, 0, configs, 0, 1, num, 0);
+            }
 
             int[] ctxAttribs = {EGL14.EGL_CONTEXT_CLIENT_VERSION, 3, EGL14.EGL_NONE};
             eglContext = EGL14.eglCreateContext(eglDisplay, configs[0], EGL14.EGL_NO_CONTEXT, ctxAttribs, 0);

@@ -17,14 +17,19 @@ public final class ImuParallaxTracker implements SensorEventListener {
     private final Context ctx;
     private final SensorManager sm;
     private final Sensor rotSensor;
+    private volatile Display boundDisplay = null;
 
     private boolean running = false;
     private String motionMode = SpatialConfig.MOTION_TILT;
 
     private final float[] qRef = {0, 0, 0, 1};
     private final float[] qCur = {0, 0, 0, 1};
+    private final float[] qPrev = {0, 0, 0, 1};
     private boolean hasRef = false;
     private long lastSensorNs = 0;
+    private long startMs = 0;
+    private float omegaSmooth = 0f;
+    private float stillSec = 0f;
 
     private float imuX = 0f, imuY = 0f;
     private float scrollOffsetX = 0f;
@@ -41,6 +46,10 @@ public final class ImuParallaxTracker implements SensorEventListener {
         this.rotSensor = (grv != null) ? grv : sm.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR);
     }
 
+    public void setDisplay(Display display) {
+        this.boundDisplay = display;
+    }
+
     public synchronized void setMotionMode(String mode) {
         this.motionMode = (mode != null) ? mode : SpatialConfig.MOTION_TILT;
     }
@@ -50,7 +59,14 @@ public final class ImuParallaxTracker implements SensorEventListener {
         running = true;
         hasRef = false;
         lastSensorNs = 0;
-        lastTickMs = SystemClock.uptimeMillis();
+        omegaSmooth = 0f;
+        stillSec = 0f;
+        imuX = 0f;
+        imuY = 0f;
+        outX = 0f;
+        outY = 0f;
+        startMs = SystemClock.uptimeMillis();
+        lastTickMs = startMs;
         if (rotSensor != null) {
             sm.registerListener(this, rotSensor, SensorManager.SENSOR_DELAY_GAME);
         }
@@ -65,6 +81,7 @@ public final class ImuParallaxTracker implements SensorEventListener {
     public synchronized void recenter() {
         System.arraycopy(qCur, 0, qRef, 0, 4);
         hasRef = true;
+        stillSec = 0f;
         imuX = 0f;
         imuY = 0f;
     }
@@ -124,13 +141,28 @@ public final class ImuParallaxTracker implements SensorEventListener {
 
         if (!hasRef) {
             System.arraycopy(qCur, 0, qRef, 0, 4);
+            System.arraycopy(qCur, 0, qPrev, 0, 4);
             hasRef = true;
             lastSensorNs = event.timestamp;
             return;
         }
 
-        float dt = (lastSensorNs > 0) ? Math.min(0.1f, (event.timestamp - lastSensorNs) * 1e-9f) : 0.01f;
+        float dt = (lastSensorNs > 0) ? Math.min(0.1f, Math.max(0.001f, (event.timestamp - lastSensorNs) * 1e-9f)) : 0.01f;
         lastSensorNs = event.timestamp;
+
+        // Instantaneous angular speed omega (rad/s) to distinguish active parallax tilt from posture hold/reorientation
+        float stepDot = Math.abs(qPrev[0] * qx + qPrev[1] * qy + qPrev[2] * qz + qPrev[3] * qw);
+        float stepAng = 2f * (float) Math.acos(Math.min(1f, stepDot));
+        float omegaInst = stepAng / dt;
+        float wAlpha = 1f - (float) Math.exp(-dt * 12.0f);
+        omegaSmooth += (omegaInst - omegaSmooth) * wAlpha;
+        System.arraycopy(qCur, 0, qPrev, 0, 4);
+
+        if (omegaSmooth < 0.14f) {
+            stillSec = Math.min(10f, stillSec + dt);
+        } else {
+            stillSec = 0f;
+        }
 
         // Relative quaternion qRel = conj(qRef) * qCur
         float rx = -qRef[0], ry = -qRef[1], rz = -qRef[2], rw = qRef[3];
@@ -140,28 +172,72 @@ public final class ImuParallaxTracker implements SensorEventListener {
         float dw = rw * qw - rx * qx - ry * qy - rz * qz;
         if (dw < 0f) { dx = -dx; dy = -dy; dz = -dz; dw = -dw; }
 
+        // Soft posture leash: if the user lifts/rotates the phone > ~22 deg (e.g. flat desk -> vertical hand),
+        // pull qRef smoothly along behind qCur so the new viewing posture becomes the natural center immediately.
+        float totalAng = 2f * (float) Math.acos(Math.min(1f, dw));
+        final float maxLeashRad = 0.38f; // ~22 deg max lag behind current holding angle
+        if (totalAng > maxLeashRad) {
+            float pullFrac = 1f - (maxLeashRad / totalAng);
+            slerpRefTowardCur(pullFrac);
+            // Recompute qRel after leash pull
+            rx = -qRef[0]; ry = -qRef[1]; rz = -qRef[2]; rw = qRef[3];
+            dx = rw * qx + rx * qw + ry * qz - rz * qy;
+            dy = rw * qy - rx * qz + ry * qw + rz * qx;
+            dz = rw * qz + rx * qy - ry * qx + rz * qw;
+            dw = rw * qw - rx * qx - ry * qy - rz * qz;
+            if (dw < 0f) { dx = -dx; dy = -dy; dz = -dz; dw = -dw; }
+        }
+
         float angX = 2f * dx;
         float angY = 2f * dy;
 
         int rot = getDisplayRotation();
+        boolean isBackCover = isBackCoverDisplay();
         float sx, sy;
-        switch (rot) {
-            case Surface.ROTATION_90:  sx = -angX; sy = -angY; break;
-            case Surface.ROTATION_180: sx = -angY; sy = angX;  break;
-            case Surface.ROTATION_270: sx = angX;  sy = angY;  break;
-            default:                   sx = angY;  sy = -angX; break;
+        if (isBackCover) {
+            // Back-facing clamshell cover screen (e.g. Z Flip5 Display 1) faces -Z relative to IMU.
+            // Flip horizontal axis vs front screen so tilting left/right yields true window-into-world parallax.
+            switch (rot) {
+                case Surface.ROTATION_90:  sx = angX;  sy = -angY; break;
+                case Surface.ROTATION_180: sx = -angY; sy = -angX; break;
+                case Surface.ROTATION_270: sx = -angX; sy = angY;  break;
+                default:                   sx = -angY; sy = -angX; break;
+            }
+        } else {
+            switch (rot) {
+                case Surface.ROTATION_90:  sx = -angX; sy = -angY; break;
+                case Surface.ROTATION_180: sx = -angY; sy = angX;  break;
+                case Surface.ROTATION_270: sx = angX;  sy = angY;  break;
+                default:                   sx = angY;  sy = -angX; break;
+            }
         }
 
-        float maxRad = 0.21f; // ~12 deg gentle wrist tilt for full dramatic 3D sweep
+        float maxRad = 0.175f; // ~10 deg crisp wrist tilt for full dramatic 3D sweep
         imuX = (float) Math.tanh((sx / maxRad) * 0.95f) * 1.15f;
         imuY = (float) Math.tanh((sy / maxRad) * 0.95f) * 1.15f;
 
-        // Gentle posture adaptation (tau = 8.0s)
-        float recAlpha = 1f - (float) Math.exp(-dt / 8.0f);
+        // Smart posture-aware recentering:
+        // 1) Wake-up pickup grace (first 0.6s while phone is being lifted): track rapidly (tau = 0.25s)
+        // 2) Held steady at ANY angle (vertical, 45 deg, flat, in bed) for > 0.6s: recenter smoothly (tau = 1.5s)
+        // 3) Actively tilting/playing with 3D parallax: keep reference rock-solid (tau = 16.0s)
+        long elapsedMs = SystemClock.uptimeMillis() - startMs;
+        float tau;
+        if (elapsedMs < 600L && omegaSmooth > 0.30f) {
+            tau = 0.25f;
+        } else if (stillSec > 0.60f) {
+            tau = 1.50f;
+        } else {
+            tau = 16.0f;
+        }
+        float recAlpha = 1f - (float) Math.exp(-dt / tau);
+        slerpRefTowardCur(recAlpha);
+    }
+
+    private void slerpRefTowardCur(float t) {
         float dot = qRef[0] * qCur[0] + qRef[1] * qCur[1] + qRef[2] * qCur[2] + qRef[3] * qCur[3];
         float sign = dot < 0f ? -1f : 1f;
         for (int i = 0; i < 4; i++) {
-            qRef[i] = qRef[i] * (1f - recAlpha) + (sign * qCur[i]) * recAlpha;
+            qRef[i] = qRef[i] * (1f - t) + (sign * qCur[i]) * t;
         }
         float rn = (float) Math.sqrt(qRef[0] * qRef[0] + qRef[1] * qRef[1] + qRef[2] * qRef[2] + qRef[3] * qRef[3]);
         if (rn > 1e-5f) {
@@ -172,12 +248,19 @@ public final class ImuParallaxTracker implements SensorEventListener {
     @Override
     public void onAccuracyChanged(Sensor sensor, int accuracy) {}
 
+    private boolean isBackCoverDisplay() {
+        Display d = boundDisplay;
+        return d != null && d.getDisplayId() != Display.DEFAULT_DISPLAY;
+    }
+
     private int getDisplayRotation() {
         try {
+            Display d = boundDisplay;
+            if (d != null) return d.getRotation();
             WindowManager wm = (WindowManager) ctx.getSystemService(Context.WINDOW_SERVICE);
             if (wm != null) {
-                Display d = wm.getDefaultDisplay();
-                if (d != null) return d.getRotation();
+                Display def = wm.getDefaultDisplay();
+                if (def != null) return def.getRotation();
             }
         } catch (Throwable ignored) {}
         return Surface.ROTATION_0;

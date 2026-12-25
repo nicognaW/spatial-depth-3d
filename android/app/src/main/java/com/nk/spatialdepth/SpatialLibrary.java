@@ -1,6 +1,8 @@
 package com.nk.spatialdepth;
 
 import android.content.Context;
+import android.content.SharedPreferences;
+import android.content.res.AssetManager;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.util.Log;
@@ -11,6 +13,7 @@ import java.io.BufferedReader;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
+import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -19,11 +22,15 @@ import java.util.Comparator;
 import java.util.List;
 
 /**
- * Pure user-created 3D photo library stored in app-private storage.
- * Contains zero bundled/pre-converted photos.
+ * Local 3D photo library stored in app-private storage, with automatic one-time
+ * seeding of the bundled flagship 3-layer RGBA template on first launch / v2 upgrade.
  */
 public final class SpatialLibrary {
     private static final String TAG = "SpatialLibrary";
+    private static final String TEMPLATE_ASSET_ROOT = "templates/mio_shrine";
+    public static final String DEFAULT_TEMPLATE_ID = "tpl_mio_shrine";
+    private static final int TEMPLATE_SEED_VERSION = 2;
+    private static volatile boolean templatesSeeded = false;
 
     public static final class PhotoItem {
         public String id;
@@ -35,6 +42,7 @@ public final class SpatialLibrary {
         public String bgPath;
         public String depthPath;
         public String thumbPath;
+        public boolean hasThreeLayer;
     }
 
     public static File getLibraryDir(Context ctx) {
@@ -43,7 +51,50 @@ public final class SpatialLibrary {
         return dir;
     }
 
+    public static synchronized void ensureDefaultTemplates(Context ctx) {
+        if (templatesSeeded) return;
+        SharedPreferences prefs = ctx.getSharedPreferences(SpatialConfig.PREFS, Context.MODE_PRIVATE);
+        int seededVer = prefs.getInt("default_template_version", 0);
+        File targetDir = new File(getLibraryDir(ctx), DEFAULT_TEMPLATE_ID);
+
+        if (seededVer < TEMPLATE_SEED_VERSION) {
+            try {
+                AssetManager am = ctx.getAssets();
+                String[] files = am.list(TEMPLATE_ASSET_ROOT);
+                if (files != null && files.length > 0) {
+                    if (!targetDir.exists() && !targetDir.mkdirs()) {
+                        Log.w(TAG, "Cannot create template dir: " + targetDir);
+                    } else {
+                        byte[] buf = new byte[16384];
+                        for (String name : files) {
+                            File dst = new File(targetDir, name);
+                            try (InputStream in = am.open(TEMPLATE_ASSET_ROOT + "/" + name);
+                                 FileOutputStream out = new FileOutputStream(dst)) {
+                                int n;
+                                while ((n = in.read(buf)) > 0) {
+                                    out.write(buf, 0, n);
+                                }
+                            }
+                        }
+                        SharedPreferences.Editor ed = prefs.edit()
+                                .putInt("default_template_version", TEMPLATE_SEED_VERSION);
+                        String curActive = prefs.getString("active_photo_id", "");
+                        if (curActive == null || curActive.isEmpty()) {
+                            ed.putString("active_photo_id", DEFAULT_TEMPLATE_ID);
+                        }
+                        ed.apply();
+                        Log.i(TAG, "Seeded default 3-layer template " + DEFAULT_TEMPLATE_ID + " (" + files.length + " files)");
+                    }
+                }
+            } catch (Throwable t) {
+                Log.w(TAG, "Failed seeding default template", t);
+            }
+        }
+        templatesSeeded = true;
+    }
+
     public static List<PhotoItem> listPhotos(Context ctx) {
+        ensureDefaultTemplates(ctx);
         List<PhotoItem> out = new ArrayList<>();
         File root = getLibraryDir(ctx);
         File[] dirs = root.listFiles();
@@ -70,6 +121,10 @@ public final class SpatialLibrary {
                 item.bgPath = bg.exists() ? bg.getAbsolutePath() : rgb.getAbsolutePath();
                 item.depthPath = depth.getAbsolutePath();
                 item.thumbPath = thumb.exists() ? thumb.getAbsolutePath() : rgb.getAbsolutePath();
+                item.hasThreeLayer = new File(d, "layer_body.png").exists()
+                        && new File(d, "layer_body_depth.png").exists()
+                        && new File(d, "layer_hand.png").exists()
+                        && new File(d, "layer_hand_depth.png").exists();
                 out.add(item);
             } catch (Exception e) {
                 Log.w(TAG, "Skip broken item " + d.getName(), e);

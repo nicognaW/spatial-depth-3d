@@ -12,6 +12,7 @@ export interface SpatialPhoto {
   width: number;
   height: number;
   thumbUri: string;
+  hasThreeLayer?: boolean;
 }
 
 export interface SpatialConfigState {

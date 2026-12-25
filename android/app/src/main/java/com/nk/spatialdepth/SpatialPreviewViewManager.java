@@ -153,6 +153,7 @@ public final class SpatialPreviewViewManager extends SimpleViewManager<SpatialPr
         @Override
         protected void onAttachedToWindow() {
             super.onAttachedToWindow();
+            tracker.setDisplay(getDisplay());
             tracker.setMotionMode(cfg.motionMode);
             tracker.start();
             onResume();

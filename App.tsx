@@ -56,10 +56,10 @@ import { jadeHorse } from "./src/theme/jadeHorse";
 
 const DEFAULT_CFG: SpatialConfigState = {
   activePhotoId: "",
-  depthStrength: 1.15,
-  focusPlane: 0.46,
+  depthStrength: 1.45,
+  focusPlane: 0.5,
   twoLayerFill: true,
-  depthLight: true,
+  depthLight: false,
   motionMode: "tilt",
 };
 
@@ -341,22 +341,35 @@ function SpatialStudioScreen() {
       </View>
 
       <View className={isCover || isLandscapeBar ? "gap-2.5" : "gap-3"}>
-        <View className="flex-row items-center justify-between">
-          <View className="pr-3 flex-1">
-            <Text className="text-xs font-medium text-foreground">
-              智能防撕裂背景补全
-            </Text>
-            {!isCover && !isLandscapeBar ? (
-              <Text className="text-[11px] text-muted-foreground">
-                大角度倾斜时自动填补前景边缘
-              </Text>
-            ) : null}
-          </View>
-          <Switch
-            checked={cfg.twoLayerFill}
-            onCheckedChange={(v) => patchConfig({ twoLayerFill: v }, true)}
-          />
-        </View>
+        {(() => {
+          const isThreeLayer = Boolean(
+            photos.find((p) => p.id === cfg.activePhotoId)?.hasThreeLayer
+          );
+          return (
+            <View className="flex-row items-center justify-between">
+              <View className="pr-3 flex-1">
+                <Text className="text-xs font-medium text-foreground">
+                  智能防撕裂背景补全
+                </Text>
+                {!isCover && !isLandscapeBar ? (
+                  <Text className="text-[11px] text-muted-foreground">
+                    {isThreeLayer
+                      ? "当前为三层独立抠图，已原生开启防撕裂"
+                      : "大角度倾斜时自动填补前景边缘"}
+                  </Text>
+                ) : null}
+              </View>
+              {isThreeLayer ? (
+                <Badge variant="secondary" label="三层已启用" />
+              ) : (
+                <Switch
+                  checked={cfg.twoLayerFill}
+                  onCheckedChange={(v) => patchConfig({ twoLayerFill: v }, true)}
+                />
+              )}
+            </View>
+          );
+        })()}
 
         <View className="flex-row items-center justify-between">
           <View className="pr-3 flex-1">

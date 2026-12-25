@@ -271,6 +271,7 @@ public final class SpatialEngineModule extends ReactContextBaseJavaModule {
         m.putInt("width", p.width);
         m.putInt("height", p.height);
         m.putString("thumbUri", "file://" + p.thumbPath);
+        m.putBoolean("hasThreeLayer", p.hasThreeLayer);
         return m;
     }
 

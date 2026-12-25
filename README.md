@@ -11,7 +11,7 @@
     <img src="https://img.shields.io/badge/Live_Web_Demo-spatial--depth.pages.dev-8bcbb1?style=for-the-badge&labelColor=142620" alt="Live Web Demo" />
   </a>
   <a href="https://github.com/nicognaW/spatial-depth-3d/releases/latest">
-    <img src="https://img.shields.io/badge/Android_APK-v1.0.0_arm64-86c7c5?style=for-the-badge&labelColor=142620" alt="Download APK" />
+    <img src="https://img.shields.io/badge/Android_APK-v2.0.0_arm64-86c7c5?style=for-the-badge&labelColor=142620" alt="Download APK" />
   </a>
   <a href="LICENSE">
     <img src="https://img.shields.io/badge/License-MIT-bed6c9?style=for-the-badge&labelColor=142620" alt="MIT License" />
@@ -61,7 +61,7 @@
 | Platform | Link | Highlights |
 | :--- | :--- | :--- |
 | **Web Demo** *(Community Build)* | [**spatial-depth.pages.dev**](https://spatial-depth.pages.dev/) | Runs depth estimation, two-layer background fill, and 3D parallax directly in your browser — drag or tilt your phone, inspect the depth map, and export PNG snapshots with zero uploads. |
-| **Android Live Wallpaper** | [**GitHub Releases (`v1.0.0`)**](https://github.com/nicognaW/spatial-depth-3d/releases/latest) | Ready-to-install `arm64-v8a` APK with bundled offline ONNX depth model, 60 FPS OpenGL ES 3.0 live wallpaper service, and 200 Hz quaternion IMU tracking. |
+| **Android Live Wallpaper** | [**GitHub Releases (`v2.0.0`)**](https://github.com/nicognaW/spatial-depth-3d/releases/latest) | Ready-to-install `arm64-v8a` APK with bundled offline ONNX depth model, **flagship 3-layer RGBA Mio Kurosuzu default template**, 60 FPS OpenGL ES 3.0 shader engine, and posture-adaptive 200 Hz quaternion IMU tracking. |
 
 > [!TIP]
 > Want to test how your favorite photos look in 3D before installing the Android app? Drop any image straight into [**spatial-depth.pages.dev**](https://spatial-depth.pages.dev/) — everything runs locally on your device.
@@ -70,14 +70,15 @@
 
 ## Features
 
-### Offline On-Device AI Pipeline
-- **Any Photo → 3D**: Pick any image from your gallery; ONNX Runtime runs **NNAPI FP16** (with automatic 6-thread ARM64 CPU fallback) to generate a metric depth map and a ghost-free occluded background plate in **~1.3 s** (measured on Snapdragon 8 Gen 2).
-- **100% Private**: Zero cloud servers, zero analytics, zero pre-bundled sample clutter.
+### Offline On-Device AI Pipeline & Anti-Tear Engine (v2.0)
+- **Any Photo → 3D**: Pick any image from your gallery; ONNX Runtime runs **NNAPI FP16** (with automatic 6-thread ARM64 CPU fallback) to generate a metric depth map and a **7-level Depth-Guided Pyramid Pull-Push** background plate (zero skin/hair ghosting, <25 ms on-device).
+- **Screen-Space UV Jacobian Anti-Tear Shader**: Dynamically detects stretched cliff-wall fragments (`dFdx(vUv)/dFdy(vUv)`) and feathers them cleanly into the aligned background layer at steep tilt angles while keeping 100% of thin foreground edges intact at neutral view.
+- **100% Private**: Zero cloud servers, zero analytics.
 
-### Native OpenGL ES 3.0 Dual-Layer 3D Engine
-- **160 × 160 Hardware Z-Buffered Mesh**: Renders a displaced foreground mesh over an inpainted background plate to prevent edge tearing and ghosting at steep viewing angles.
-- **200 Hz Quaternion IMU Parallax**: Tracks Android's `GAME_ROTATION_VECTOR` quaternion across all four `Surface.ROTATION_*` orientations, blended with launcher scroll offsets and interactive finger-drag 3D peek.
-- **Tilt-Responsive Rim Sheen**: Subtle angle-aware specular highlights react naturally as you hold or tilt the phone.
+### Flagship 3-Layer RGBA Parallax & 60 FPS Dynamic Shaders (New in v2.0)
+- **Built-In Default Template (`黒鈴ミヲ · 本所雨夜`)**: Ships ready out-of-the-box with a handcrafted 3-layer RGBA parallax stack (`bg` + `layer_body` + `layer_hand`) with 4-tap RGSS silhouette supersampling (`320×320` smooth meshes).
+- **Continuous Zero-IMU Atmosphere**: Depth-interleaved multi-plane Makoto Shinkai rain, Zavie perspective wet-alley puddle ripples, 6 calligraphic Bezier emerald spirit arcs, Ofuda thermal shimmer, rising crystal splinters, and non-periodic 3-channel Live2D wind physics (hair, neckerchief ribbons, pleated skirt).
+- **Posture-Adaptive 200 Hz Quaternion IMU**: Automatically adapts its neutral center to however you hold the phone (vertical, 45°, flat, or cover-screen Flex Window) with smart pickup grace and steady-hold recentering.
 
 ### Multi-Form-Factor Adaptive UI
 Built with **Expo (React Native)** and **shadcn/ui** primitives (`cva` + NativeWind v4) styled in the [**Omarchy Jade Horse**](https://github.com/dhh/omarchy-jade-horse-theme) palette:

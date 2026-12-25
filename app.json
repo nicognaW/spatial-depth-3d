@@ -2,7 +2,7 @@
   "expo": {
     "name": "空间壁纸 3D",
     "slug": "spatial-depth-3d",
-    "version": "2.0.0",
+    "version": "2.0.1",
     "orientation": "default",
     "userInterfaceStyle": "dark",
     "backgroundColor": "#142620",

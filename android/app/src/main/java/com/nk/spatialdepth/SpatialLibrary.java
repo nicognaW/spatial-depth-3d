@@ -29,7 +29,7 @@ public final class SpatialLibrary {
     private static final String TAG = "SpatialLibrary";
     private static final String TEMPLATE_ASSET_ROOT = "templates/mio_shrine";
     public static final String DEFAULT_TEMPLATE_ID = "tpl_mio_shrine";
-    private static final int TEMPLATE_SEED_VERSION = 2;
+    private static final int TEMPLATE_SEED_VERSION = 3;
     private static volatile boolean templatesSeeded = false;
 
     public static final class PhotoItem {
